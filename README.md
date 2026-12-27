@@ -30,7 +30,19 @@
 
 ## 实机截图
 
-见 [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md)：显示器设置（2K 外接、165Hz、旋转）、桌面，以及打码后的「关于本机」。
+### macOS 桌面（3040×1904）
+
+![进入 macOS 后的桌面](docs/images/screenshot-02-desktop.png)
+
+### 显示器设置（内建屏缩放、自动亮度、165Hz、旋转；2K 外接输出）
+
+<img src="docs/images/screenshot-01-display-settings.png" width="560" alt="显示器设置页">
+
+### 关于本机（序列号已打码 `[serial redacted]`）
+
+<img src="docs/images/screenshot-03-about-mac-serial-redacted.jpg" width="560" alt="关于本机，序列号已遮盖">
+
+更多说明见 [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md)。
 
 ## 文档导航
 
