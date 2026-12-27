@@ -12,6 +12,7 @@
 | 起始系统 | ZUXOS 1.5.10.063（Android 16），`.063` 混合 OTA 槽；BL 锁定，green 状态 |
 | 构建路线 | 上游 `v0.15.0` 预构建路线 A（`gpu_touch_wifi_usb_s4b6b_dpuflip` profile） |
 | 首次成功进入桌面 | 2026-12-27 |
+| 自动旋转 / 自动亮度 | 已修复并实测生效（详见 [docs/METHOD.md](docs/METHOD.md) 第 8 节） |
 | 写入范围 | LUN4 `boot_a`；LUN0 新 GPT 的主/备表，以及 `macos_esp` / `macos_nvram` / `macos`（sda17–sda19） |
 | 禁止写入区 | LUN0 `sda1..sda15`（LBA 6..5,972,391）从未写入 |
 | 证明 | 内核日志 `self-contained store ... seed is not read`、`Data store state 2 ... direct 1`、`WindowServer=1 loginwindow=1 Dock=1 Finder=1`、`ERHAI-STATE settled` |
@@ -41,6 +42,7 @@
 4. **Stage 2A**：只写 LUN4 `boot_a`，开机应看到 UEFI 文本 `No macos_esp partition with the EFI system type` 并停留约 30 秒。
 5. **Stage 2B**：写新的 GPT 主/备表，再写 `macos_esp`、`macos_nvram`、`macos`（**必须是持久 store 格式**）和 `boot_a`。
 6. 进桌面后先验证，不要立刻做 macOS 系统更新。
+7. 若自动旋转/自动亮度不工作，通常是 ESP 缺少 `erhai-sensors.pack`：见 [docs/METHOD.md](docs/METHOD.md) 第 8 节。
 
 ## 最关键的教训
 
@@ -53,6 +55,8 @@
 > - macOS 的 `diskutil apfs resizeContainer` 对 7–8 MiB 的缩容报 `-69742 ... too small`；我们实际成功使用了 **214,406 MiB**（16.98 MiB 缩容），store 仍完全放得下（`window = 54,889,613 <= 54,892,115`）
 >
 > 修复要点见 [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) 的 “进度条卡住”。
+>
+> 另一个独立的坑：**自动旋转不生效是 ESP 缺少 `erhai-sensors.pack`**，不是旋转守护进程或显示驱动问题；补上本机 ROM 配置生成的 pack 后，加速度计数据恢复、旋转和触摸跟随正常。
 
 ## 本仓库不包含什么
 

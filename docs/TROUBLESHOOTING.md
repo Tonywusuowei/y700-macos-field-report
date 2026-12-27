@@ -128,3 +128,29 @@
 - 不绕门禁、不刷旧/未签名镜像、不把其他机器的分区表或密钥拿来用。
 - 完整备份 + 回读校验 + 至少两次可见性确认（Stage 2A 的 UEFI 文本；进入桌面后 DBG1 的 `ERHAI-STATE settled`）。
 - 新版本上游可能修复这些细节；复现前以 README/Issue 和工具源码为准。
+
+## 9. 自动旋转不生效（缺少 `erhai-sensors.pack`）
+
+**现象**：系统进桌面正常，但平板横过来屏幕不转；手动旋转设置也不一定触发自动。DBG1 日志明确：
+
+```
+Sm8750Sensors: pack: no pack (EFI/DARWIN/erhai-sensors.pack on the ESP)
+Sm8750Sensors: file service: not started without a valid pack
+Sm8750Sensors: accel: no sensor in the list
+```
+
+**定位**
+
+- 启动参数 `sm8750-rotate=2`、`native-gop-display-rotate=90`、`erhai-touch-fixed-rotate=90` 都已生效；
+- `sm8750-rotated` 已在 Project 卷安装；
+- 无 pack → 传感器服务（Sm8750Sensors）不启动 → 没有加速度计/环境光 → 自动旋转、自动亮度都不会工作。
+
+**根因**：我们的手工 9008 Stage 2B 打包流程没有执行上游 RAM 安装器的“读取设备 persist/soc0 → 生成 per-unit 传感器包”这一步，ESP 里只有 BOOT.BIN、IDENTITY.BIN、unixnu.toml。
+
+**修复（已实测）**：从本机 `vendor_a.ext4.img` 的 `/etc/sensors` 提取出厂配置 → 用上游 `make-sensor-pack.py --rom-config` 生成 468,758 B 的 pack → 写进 ESP 的 `EFI/DARWIN/erhai-sensors.pack`（仅 `macos_esp` 分区）→ 回读确认 → 重启。启动日志出现 `accel: first sample x=...`、`light: first sample ...`；**用户确认自动旋转生效、触摸正常**。
+
+**教训**
+
+- 只看“能进桌面”不够，要逐项验证传感器、旋转、触摸跟随。
+- pack 格式要求 `SSCPACK1`，生成器只允许输出到仓库忽略目录；不要把它提交到公开仓库（含校准数据）。
+- 这次 pack 只含 ROM 配置，不含 persist registry/soc0/ODM 配置，属于可用但“非完整校准”的方案；若后续发现差异，需要 9008 只读读取 persist 与 soc0 后再生成。

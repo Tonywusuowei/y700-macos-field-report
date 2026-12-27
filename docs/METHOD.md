@@ -142,3 +142,45 @@ LUN4 上原厂 `boot_a` 位于 `4/113318+24576`（96 MiB）。
 - 主机侧 USB NCM 链路：`169.254.x.x` 对端 ping 通；DBG1/DBG3 串口存在，但用户态 USB shell（`sm8750usb`）默认未运行，SSH/屏幕共享端口也默认关闭。
 - macOS 刚进桌面时时钟先被 `ERHAI-STATE` 抬到 2026-12-26T17:39:20Z 的 floor，随后正常；首次启动日志中的 `ERHAI-STATE` 有多次采样。
 - 不要马上做 macOS 系统更新：版本/驱动匹配与更新后的行为未验证。
+
+## 8. 自动旋转 / 自动亮度缺失的修复（传感器包）
+
+首次进入桌面后，自动旋转不生效。**这不是旋转守护进程的问题，而是 ESP 缺少 `erhai-sensors.pack`。**
+
+### 现象与日志
+
+- `Sm8750Sensors: pack: no pack (EFI/DARWIN/erhai-sensors.pack on the ESP)`
+- `Sm8750Sensors: file service: not started without a valid pack`
+- `Sm8750Sensors: accel: no sensor in the list` / `sns: lookup answered type=accel found=0`
+- 手动旋转的 boot-args 已存在：`sm8750-rotate=2`、`native-gop-display-rotate=90`、`erhai-touch-fixed-rotate=90`；`sm8750-rotated` 守护进程也在 Project 卷中安装。没有加速度计数据，所以自动旋转无法触发。
+
+### 最小修复：只更新 ESP
+
+1. 从本机 `.063` 的 `vendor_a.ext4.img`（此前 9008 只读备份取得，1.4G）中提取 TB322FC 的 `/etc/sensors`：
+   - `sns_reg_config`、`config/json.lst`、`config/pakala_lsm6dso*.json` 等约 140 个文件。
+   - 不要用 OnePlus 上游仓库里的 `firmware/vendor/erhai/sensors`（它是另一机型的出厂配置，不完全相同）。
+2. 组装 ROM config 目录：`sns_reg.conf` 来自设备的 `sns_reg_config`；`config/` 复制设备 `config/`；写一个 `source.json` manifest（每个文件的 `path`、`source`、`sha256`）供 `make-sensor-pack.py --rom-config` 校验。
+3. 运行上游 `drivers/soc/sensors/Sm8750Sensors/tools/make-sensor-pack.py --rom-config <dir> --out <upstream>/drivers/soc/out/erhai-sensors.pack`。
+   - 本次 pack：**468,758 B、SSCPACK1、145 个条目**（140 个文件 + 目录）。
+   - 该工具的 `--out` 只允许在仓库忽略的 `out/` 或 `private/` 下，避免把 per-unit 数据误提交。
+4. 把 `erhai-sensors.pack` 拷进 ESP 的 `EFI/DARWIN/erhai-sensors.pack`（`mcopy -o -i esp.fat erhai-sensors.pack ::/EFI/DARWIN/erhai-sensors.pack`），**其余文件不变**（BOOT.BIN、IDENTITY.BIN、unixnu.toml）。
+5. 用 ESP-only XML 只写 LUN0 `macos_esp`（6234536+262144），写前门禁 + `qdl -n`，写后回读 ESP 与写入镜像逐字节一致，再读回 pack 与生成包比对。
+6. `qdl reset` 重启。DBG1 应看到：
+   - `Sm8750Sensors: pack: ok ...`
+   - `Sm8750Sensors: accel: sensor <id>, streaming at 10.000 Hz`
+   - `Sm8750Sensors: accel: first sample: x=... y=... z=... m/s^2`
+   - `Sm8750Sensors: light: first sample: lux=...`
+   - `ERHAI-STATE settled`
+7. 用户确认：**横竖屏自动旋转生效，触摸跟随正常。**
+
+### 本次 pack 的边界（诚实记录）
+
+这次用的是**仅 ROM 配置**的 pack，没有包含：
+
+- 本机的 `persist` 传感器校准 registry
+- `/sys/devices/soc0` 属性
+- ODM 的 `json_list` / ODM 配置
+
+生成器对此给出 warning，但服务仍加载成功并输出了加速度计、环境光数据。因此自动旋转和自动亮度在测试中正常工作；**若之后发现亮度/方向有偏差，或在其他机器上传感器不出现，需补读本机 `persist`（LUN0 `81800..89991`，8192×4KiB 块，只读）与 `soc0` 后再生成完整 pack**。完整 pack 属于单机校准数据，不可提交、不可给别的设备使用。
+
+> 只更新 ESP 不会动 `macos` 系统盘、NVRAM、GPT 或 `boot_a`。ESP-only XML 只有一条 `macos_esp` 写入，门禁与 `qdl -n` 均需 PASS。
