@@ -34,6 +34,7 @@
 2. [问题与根因复盘](docs/TROUBLESHOOTING.md) — 每个实际遇到的失败、定位证据和修复方法
 3. [校验命令与脱敏清单](docs/VERIFICATION.md) — 关键门禁、只读回读和隐私检查
 4. [脱敏实测证据](docs/EVIDENCE.md) — 启动/store/自动旋转/GPU 的关键日志摘录
+5. [自动旋转与自动亮度：传感器包修复方法](docs/SENSORS.md) — 单独成篇：输入、生成脚本、ESP 更新、验证与边界
 
 ## 流程速览（只给方向，刷机前务必读上面的方法文档）
 
@@ -67,6 +68,7 @@
 | 完整方法 / 故障复盘 | `docs/` | 含首次进入 macOS 与自动旋转修复的实测步骤 |
 | macOS 工具链本地补丁 | `patches/prepare_stage2b-mformat-darwin.patch` | 只用 `mformat` 处理普通 FAT32 镜像；上游原包未改 |
 | 固件字节对比 helper | `scripts/compare_firmware_bytes.py` | 只读比较两份本机提取的固件；不含任何固件 |
+| 传感器包构建 helper | `scripts/build_sensor_pack.py` | 从本机 vendor_a 提取配置并调用上游生成器；输出产物不入库 |
 | 发布前隐私扫描 | `scripts/sanitize_check.py` | 启发式检查；不能替代人工复核 |
 | QDL XML 模板 | `templates/` | 坐标只适用本机已核验的 256GB 布局，使用前必须自己核对 |
 
