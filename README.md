@@ -1,0 +1,66 @@
+# Legion Y700 Gen 4（TB322FC）原生 macOS 实机实施复盘
+
+> 锁定的 bootloader、ZUXOS 1.5.10.063（Android 16）实机，从 UEFI 引导到进入 macOS 桌面 —— 方法、踩坑与验证记录。
+>
+> **本项目只包含方法文档与隐私检查脚本，不包含任何 Apple、Lenovo、Qualcomm 专有二进制，也不包含任何私钥、序列号或设备镜像。**
+
+## 结果一览
+
+| 项目 | 结果 |
+| --- | --- |
+| 机型 | Lenovo Legion Y700 Gen 4，TB322FC / `elden`，12 GB + 256 GB |
+| 起始系统 | ZUXOS 1.5.10.063（Android 16），`.063` 混合 OTA 槽；BL 锁定，green 状态 |
+| 构建路线 | 上游 `v0.15.0` 预构建路线 A（`gpu_touch_wifi_usb_s4b6b_dpuflip` profile） |
+| 首次成功进入桌面 | 2026-12-27 |
+| 写入范围 | LUN4 `boot_a`；LUN0 新 GPT 的主/备表，以及 `macos_esp` / `macos_nvram` / `macos`（sda17–sda19） |
+| 禁止写入区 | LUN0 `sda1..sda15`（LBA 6..5,972,391）从未写入 |
+| 证明 | 内核日志 `self-contained store ... seed is not read`、`Data store state 2 ... direct 1`、`WindowServer=1 loginwindow=1 Dock=1 Finder=1`、`ERHAI-STATE settled` |
+
+> **免责声明**：这是一次特定机型/版本/布局的实机记录，不是万能刷机教程。刷机有变砖与丢数据风险；照着做前请自行完整备份并核对每个分区坐标。作者不对任何设备损坏负责。
+
+## 复现这个结果需要的两个仓库
+
+- 设备移植与预构建：<https://github.com/chenyuhao0628/legion-y700-gen4-macos>
+  - `.063` GPU ZAP / VPU35 多版本白名单提交：`ea62a2d9c91004cac8e08b8443a148c7dd7c91f6`
+  - 工具包 tag：`v0.15.0-elden-toolkit4.5`
+- 上游内核/用户态来源：`yzddmr6/onepluspad-2pro-macos`（本地工作树版本 `c5dee36`，再叠加主仓库 `patches/v0.15.0-elden`）
+
+本复盘基于上述日期时的仓库状态；上游更新很快，复现前请重新核对 README、Issue 与 release 资产。
+
+## 文档导航
+
+1. [实机实施方法](docs/METHOD.md) — 从备份、准备、Stage 2A、Stage 2B 到进桌面的完整顺序
+2. [问题与根因复盘](docs/TROUBLESHOOTING.md) — 每个实际遇到的失败、定位证据和修复方法
+3. [校验命令与脱敏清单](docs/VERIFICATION.md) — 关键门禁、只读回读和隐私检查
+
+## 流程速览（只给方向，刷机前务必读上面的方法文档）
+
+1. **不要碰 LUN0 `sda1..sda15`**。不要写 `LUN0` 保护分区、不要试图解锁 BL、不要降级。
+2. 先做 9008 只读备份：当前 slot 的 `boot_a`、`vbmeta_a`、`dtbo_a`、主/备 GPT，至少要有主 GPT 和 `boot_a`。
+3. 用与应用日期匹配的工具包 + 上游树 + **从本机 `vendor_a`/`modem_a` 提取的固件**，生成并校验新的 `BOOT.BIN`（内嵌 `.063` 与 `.096` 白名单）。
+4. **Stage 2A**：只写 LUN4 `boot_a`，开机应看到 UEFI 文本 `No macos_esp partition with the EFI system type` 并停留约 30 秒。
+5. **Stage 2B**：写新的 GPT 主/备表，再写 `macos_esp`、`macos_nvram`、`macos`（**必须是持久 store 格式**）和 `boot_a`。
+6. 进桌面后先验证，不要立刻做 macOS 系统更新。
+
+## 最关键的教训
+
+> **新版内核的 `macos` 分区不是普通的 APFS `disk.img`。**
+>
+> `data-persist=2` 的 `NativeRamBlock` 要求 `macos` 分区是 **NativeUfs / PersistOverlay 的持久 store**：开头是 `SHNGDATA` 头块，接着是 bitmap，再是数据页。把普通 `disk.img` 按原始字节写进 `macos` 分区，内核会挂不到根卷，图形界面表现为**进度条一直不动**。
+>
+> 并且 **BOOT.BIN 的空 seed 逻辑盘大小必须和 store 页数完全一致**。256 GB 布局里：
+> - 最大能放进 `macos` 分区（54,892,115 个 4 KiB 块）的系统盘 = **214,415 MiB**（`store_pages()` 向上取整后）
+> - macOS 的 `diskutil apfs resizeContainer` 对 7–8 MiB 的缩容报 `-69742 ... too small`；我们实际成功使用了 **214,406 MiB**（16.98 MiB 缩容），store 仍完全放得下（`window = 54,889,613 <= 54,892,115`）
+>
+> 修复要点见 [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) 的 “进度条卡住”。
+
+## 本仓库不包含什么
+
+- 不包含 `BOOT.BIN`、`boot_a` 签名镜像、`disk.img`、`disk.sparse`、`esp.fat`、固件 `.mbn/.elf/.bin`；
+- 不包含 `testkey_rsa4096.pem` 私钥；
+- 不包含设备序列号、UUID、MAC、ECID 或任何可识别设备的标识；
+- 不包含正在被验证的二进制哈希清单（这类清单属于构建现场证据，随固件/版本变化，不放进公开源码）。
+
+## License
+
+文档内容以 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 发布；`scripts/sanitize_check.py` 为 MIT。第三方仓库、固件与工具仍受其各自许可证约束。

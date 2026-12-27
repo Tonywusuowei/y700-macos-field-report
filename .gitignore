@@ -1,0 +1,16 @@
+# Never publish device images, proprietary firmware, or keys
+ROOT.bin
+*.img
+*.sparse
+*.bin
+*.mbn
+*.elf
+*.zst
+*.fat
+*.pem
+*.pk8
+*.key
+*.tar.gz
+*.zip
+__pycache__/
+.DS_Store
