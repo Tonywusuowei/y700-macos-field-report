@@ -28,6 +28,10 @@
 
 本复盘基于上述日期时的仓库状态；上游更新很快，复现前请重新核对 README、Issue 与 release 资产。
 
+## 实机截图
+
+见 [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md)：显示器设置（2K 外接、165Hz、旋转）、桌面，以及打码后的「关于本机」。
+
 ## 文档导航
 
 1. [实机实施方法](docs/METHOD.md) — 从备份、准备、Stage 2A、Stage 2B 到进桌面的完整顺序
