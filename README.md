@@ -67,8 +67,10 @@
 | --- | --- | --- |
 | 完整方法 / 故障复盘 | `docs/` | 含首次进入 macOS 与自动旋转修复的实测步骤 |
 | macOS 工具链本地补丁 | `patches/prepare_stage2b-mformat-darwin.patch` | 只用 `mformat` 处理普通 FAT32 镜像；上游原包未改 |
+| 非 root 扫描补丁 | `patches/elden-assemble-macos-noowners.patch` | `mount_apfs` 加 `noowners`，可扫描 root-owned `.fseventsd` |
 | 固件字节对比 helper | `scripts/compare_firmware_bytes.py` | 只读比较两份本机提取的固件；不含任何固件 |
 | 传感器包构建 helper | `scripts/build_sensor_pack.py` | 从本机 vendor_a 提取配置并调用上游生成器；输出产物不入库 |
+| Android sparse 合并 helper | `scripts/coalesce_sparse.py` | 把 10 万+ 个 4 KiB RAW 块合并为 86 个大块；已用 StoreImage 抽页验证，并清理临时大文件 |
 | 发布前隐私扫描 | `scripts/sanitize_check.py` | 启发式检查；不能替代人工复核 |
 | QDL XML 模板 | `templates/` | 坐标只适用本机已核验的 256GB 布局，使用前必须自己核对 |
 

@@ -1,0 +1,12 @@
+--- a/scripts/elden-assemble-macos.py
++++ b/scripts/elden-assemble-macos.py
+@@ -1050,7 +1050,8 @@
+     try:
+         c_p = wait_for_apfs_container([dev_p])
+         vol_p = f"/dev/{c_p['Volumes'][0]['DeviceIdentifier']}"
+-        subprocess.run(["mount_apfs", "-o", "ro,nobrowse", vol_p, str(mp_proj)], check=True)
++        # noowners lets a non-root build scan root-owned entries such as .fseventsd.
++        subprocess.run(["mount_apfs", "-o", "ro,nobrowse,noowners", vol_p, str(mp_proj)], check=True)
+         try:
+             proj_records = run_scan_mount("Project", mp_proj)
+         finally:
