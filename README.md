@@ -33,6 +33,7 @@
 1. [实机实施方法](docs/METHOD.md) — 从备份、准备、Stage 2A、Stage 2B 到进桌面的完整顺序
 2. [问题与根因复盘](docs/TROUBLESHOOTING.md) — 每个实际遇到的失败、定位证据和修复方法
 3. [校验命令与脱敏清单](docs/VERIFICATION.md) — 关键门禁、只读回读和隐私检查
+4. [脱敏实测证据](docs/EVIDENCE.md) — 启动/store/自动旋转/GPU 的关键日志摘录
 
 ## 流程速览（只给方向，刷机前务必读上面的方法文档）
 
@@ -57,6 +58,23 @@
 > 修复要点见 [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) 的 “进度条卡住”。
 >
 > 另一个独立的坑：**自动旋转不生效是 ESP 缺少 `erhai-sensors.pack`**，不是旋转守护进程或显示驱动问题；补上本机 ROM 配置生成的 pack 后，加速度计数据恢复、旋转和触摸跟随正常。
+
+
+## 一起开源的具体内容（已放入本仓库）
+
+| 内容 | 位置 | 说明 |
+| --- | --- | --- |
+| 完整方法 / 故障复盘 | `docs/` | 含首次进入 macOS 与自动旋转修复的实测步骤 |
+| macOS 工具链本地补丁 | `patches/prepare_stage2b-mformat-darwin.patch` | 只用 `mformat` 处理普通 FAT32 镜像；上游原包未改 |
+| 固件字节对比 helper | `scripts/compare_firmware_bytes.py` | 只读比较两份本机提取的固件；不含任何固件 |
+| 发布前隐私扫描 | `scripts/sanitize_check.py` | 启发式检查；不能替代人工复核 |
+| QDL XML 模板 | `templates/` | 坐标只适用本机已核验的 256GB 布局，使用前必须自己核对 |
+
+**为什么不能分享构建二进制**
+
+`BOOT.BIN` / raw boot / 签名 `boot_a` 含 Apple 内核集合与厂商驱动代码；`disk.img`/`disk.sparse`/`esp.fat` 含 macOS 系统文件；本机固件（`.mbn/.elf/.bin`）、`erhai-sensors.pack` 与 `persist` 校准也受版权或设备隐私限制。上游仓库也明确不分发这些内容。因此这里只分享**方法、脚本、补丁和脱敏模板**，不提供可直接刷机的镜像包。想复现请按 `docs/METHOD.md` 用你自己的原厂备份和各仓库公开资产重新生成。
+
+**可以安全分享的数值**：上面 docs 里的公开 AOSP testkey 公钥 SHA-1、rollback_index 等固定值，以及最终构建产物的 SHA-256（不附文件）。
 
 ## 本仓库不包含什么
 

@@ -1,0 +1,5 @@
+<?xml version="1.0" ?>
+<!-- Stage 2A probe: only signed boot_a on LUN4; no LUN0 write. -->
+<data>
+  <program SECTOR_SIZE_IN_BYTES="4096" file_sector_offset="0" filename="boot-elden-esp-signed.img" label="boot_a" num_partition_sectors="24576" physical_partition_number="4" sparse="false" start_sector="113318" />
+</data>

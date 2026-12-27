@@ -1,0 +1,12 @@
+--- a/scripts/prepare_stage2b.py
++++ b/scripts/prepare_stage2b.py
+@@ -189,6 +189,10 @@
+     if mkfs_fat:
+         subprocess.run([mkfs_fat, "-F", "32", "-S", "4096", "-s", "8", "-n", "MACOS_ESP", str(esp_path)], check=True)
++    elif mformat and sys.platform == "darwin":
++        # macOS newfs_msdos requires a block device, not a regular image file.
++        tot_4k = size_bytes // 4096
++        subprocess.run([mformat, "-i", str(esp_path), "-F", "-M", "4096", "-T", str(tot_4k), "-v", "MACOS_ESP", "::"], check=True)
+     elif newfs_msdos:
+         subprocess.run(
+             [newfs_msdos, "-F", "32", "-S", "4096", "-c", "8", "-v", "MACOS_ESP", str(esp_path)],

@@ -1,0 +1,5 @@
+<?xml version="1.0" ?>
+<!-- ESP-only update: adds EFI/DARWIN/erhai-sensors.pack, BOOT.BIN and IDENTITY.BIN unchanged. LUN0 macos_esp only. -->
+<data>
+  <program SECTOR_SIZE_IN_BYTES="4096" file_sector_offset="0" filename="esp.fat" label="macos_esp" num_partition_sectors="262144" physical_partition_number="0" sparse="false" start_sector="6234536"/>
+</data>
