@@ -1,6 +1,8 @@
-# 注意事项与已知限制（TB322FC / v0.15.0-elden）
+# 注意事项与已知限制（TB322FC / v0.15.0 → v0.17.0 → 双系统）
 
-> 从本次实机过程和上游文档整理出的“别再踩的坑”。部分内容来自上游 `FAQ.md` / `ARCHITECTURE.md` / 工具包文档；属于上游版本（v0.15.0 系列）的记录，更新后以新文档为准。
+> 从本次实机过程和上游文档整理出的“别再踩的坑”。部分内容来自上游 `FAQ.md` / `ARCHITECTURE.md` / 工具包文档；属于当时版本（v0.15.0 系列）的记录，更新后以新文档为准。
+>
+> **2026-12-28 更新**：设备随后升级到 v0.17.0，并重划为 **Android（82.39 GiB userdata）+ macOS（128 GiB）双系统**。双系统的构建、刷机与注意点以 [DUAL-BOOT.md](DUAL-BOOT.md) 与根目录 README 为准；本页第 4/5 节中“纯 macOS / 单系统”的描述是 v0.15 当时状态。
 
 ## 1. 型号、版本与范围
 
@@ -42,6 +44,16 @@
 - **自动亮度**：本次只验证到 `light: first sample lux=...` 有环境光数据（自动亮度的上游数据源恢复），**未做**遮挡/强光→亮度闭环实测；不要把它当作已全面验收。
 - **外接显示器**：本机 v0.15.0-elden 的 DP 驱动（`elden-dp=1`, `elden-dp-mode=6`）实测 **2K（2560×1440@60）可用**；6K 显示器 Kuycon G32P（6144×3456@60，需要 DSC）**不能输出**——当前驱动模式筛选上限为 2560×2160、RGB8，无 DSC；HDMI 1.4 TMDS 转接器还要求像素时钟 ≤297 MHz。外接屏仅长边 USB-C 口支持 DP Alt‑Mode，短边口只有 USB 2.0。上游 FAQ 将完整外接显示列为未支持/计划中。
 - 这些 DP/传感器/显示修复都不改变 GPT 或 macos 系统盘（ESP-only 写入只写 sda17）。
+
+## 5.1 双系统补充（2026-12-28）
+
+- **磁盘布局**：`sda16 userdata` 82.39 GiB、`sda17 macos_esp` 1 GiB、`sda18 macos_nvram` 8 MiB、`sda19 macos` 128.00 GiB（`macos_disk_size_mib=131067`）；`sda1..sda15` 仍不动。
+- **`BOOT.BIN` 必须与 macOS 分区尺寸匹配**：双系统下 macOS 缩到 128 GiB 后，必须用官方组装器按 `--disk-size-mib 131067` 重新生成（seed=`137,433,710,592` B = 33,553,152 页）。沿用单系统的 `BOOT.BIN`（seed 按 214,406 MiB）会导致 `persistent store refused: the macos partition is smaller than the store` → 卡进度条 → 300 秒重启。
+- **不要接受 Android 系统 OTA**（ColorOS/ZUXOS 更新）：会写 A 槽 `super`、后续更新还可能改写 `boot_a`，Android 菜单会坏或消失；不要升级到 ColorOS 17（可能进不了 fastboot）。
+- **macOS 侧 OTA 安全**（`elden-ota` 只改 ESP 的 `BOOT.BIN`/`BOOT.PREV.BIN`，不碰 `boot_a`、不动 `unixnu.toml`）；但不要用单系统 `flash_esp.sh` 整盘覆盖 ESP，也不要写单系统 `boot_a`。
+- **首次进 Android 前**需在 Android Recovery 做一次 `Format data / Wipe userdata`（`userdata` 尺寸变了，FBE 尾元数据要重新对齐）。
+- 双系统下 **Android 首次启动、菜单选 Android、`boot-switch` 切换、6K 外接/自动旋转复测** 尚未实测；macOS 默认进桌面已验证（`ERHAI-STATE settled`）。
+- 启动后约 4–5 分钟 USB 调试口断开是 macOS s2idle 的正常行为，不是复位。
 
 ## 6. 默认账户与网路/调试
 

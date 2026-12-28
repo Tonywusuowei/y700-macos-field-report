@@ -154,3 +154,36 @@ Sm8750Sensors: accel: no sensor in the list
 - 只看“能进桌面”不够，要逐项验证传感器、旋转、触摸跟随。
 - pack 格式要求 `SSCPACK1`，生成器只允许输出到仓库忽略目录；不要把它提交到公开仓库（含校准数据）。
 - 这次 pack 只含 ROM 配置，不含 persist registry/soc0/ODM 配置，属于可用但“非完整校准”的方案；若后续发现差异，需要 9008 只读读取 persist 与 soc0 后再生成。
+
+
+---
+
+## 10. 双系统：macOS 卡进度条并在约 300 秒后重启（seed 与分区尺寸不匹配）
+
+**现象**（2026-12-28，Android + macOS 双系统首次刷写后）：`qdl exit=0`、GPT/ESP/NVRAM/store/`boot_a` 写入成功；UniXNU 菜单加载（`Menu installed macos android (0x6)`）并默认进 macOS 的 `BOOT.BIN`，屏幕出现进度条但卡住，约 300 秒后自动重启。
+
+**串口证据**：
+
+```
+NativeRamBlock: persistent store refused: the macos partition is smaller than the store
+NativeRamBlock: Data store state 4 (failed), header 9, first LBA 0, 54887936 pages
+rootvnode is not set
+erhai-boot-guard: armed ... health at 300 s: the exec of WindowServer, else a PSCI reset into normal
+```
+
+**根因**：重划分区后仍沿用 v0.17 单系统构建的 `BOOT.BIN`。它内嵌的空 seed 是旧 214,406 MiB 系统盘的（`DBRDISK1 logical=224,820,985,856` = 54,887,936 页）；新 `macos` 分区只有 128 GiB（33,554,432 个 4 KiB 扇区）。内核按 seed 算出的 store 窗口 `1 + 1676 + 54,887,936 = 54,889,613` 块 > 33,554,432，`native_ufs_store_open()` 返回 `the macos partition is smaller than the store`；根卷挂不上，`erhai-boot-guard` 在 300 秒后复位。新的 store 本身是好的（`pages=33,553,152, present=4,284,397, 1+1024+33,553,152=33,554,177 ≤ 33,554,432`）。
+
+**修复（已实测）**：
+
+1. 用官方 `scripts/elden-assemble-macos.py` 对缩容后的 131,067 MiB `disk.img` 完整重跑：`--existing-disk disk-131067.img --existing-root-inventory <旧 root-inventory> --trust-external-root-inventory --disk-size-mib 131067`。组装器用新盘大小自动生成空 seed（`logical=137,433,710,592`），新 `BOOT.BIN` SHA-256 `ebb675e6…`。
+   - 只改 seed 的 8 字节逻辑长度也能过 `verify_release`，但我们选了完整重跑组装器（project image / trust cache 也随同一次构建）。
+   - 直接全量重扫 Data 卷会遇到不可读用户文件（如 `/usr/bin/sudo` 的 `Permission denied`）；官方 `update` 路径同样是复用已签名 root-inventory 再绑定新盘 stat。
+2. `elden_multiboot.py stage` 重新生成 GPT 主/备表、Stage 0 `boot_a`、带 Android 菜单的 ESP、XML；放入新 store sparse（16 MiB merge）与 header。
+3. 门禁重跑（doctor / verify / GPT-only / `qdl -n`）→ 9008 同一条 `qdl flash_gpt0_multiboot.xml flash_stage2b_multiboot.xml` 重刷（9 分 40 秒，exit=0）。
+4. 重启后串口：`Data store state 2 (resumed), first LBA 27834368, 33553152 pages, seed 92b8e8a4, store seed 92b8e8a4`；`erhai-boot-guard: exec of WindowServer at 43 s`；`ERHAI-STATE settled`（`WindowServer=1 loginwindow=1 Dock=1 Finder=1 console_user=501`）。
+
+**教训**：
+
+- 多系统改过 macOS 分区尺寸后，**`BOOT.BIN`（seed）、store、`disk.img` 三者尺寸必须同源**；`verify_release.py` 不检查 seed 与目标分区是否匹配，这一步只能靠按顺序重跑组装器或串口日志发现。
+- 旧/新 `BOOT.BIN` 不能混用：旧 `7c658f88…`（214406 MiB seed），新 `ebb675e6…`（131067 MiB seed）。
+- 详细的构建与刷机步骤见 [DUAL-BOOT.md](DUAL-BOOT.md)。
