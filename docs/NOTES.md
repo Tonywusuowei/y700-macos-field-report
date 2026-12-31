@@ -2,6 +2,8 @@
 
 > 从本次实机过程和上游文档整理出的“别再踩的坑”。部分内容来自上游 `FAQ.md` / `ARCHITECTURE.md` / 工具包文档；属于当时版本（v0.15.0 系列）的记录，更新后以新文档为准。
 >
+> **2026-12-31 更新**：设备已从 v0.17.0 双系统通过 9008 依次升级到 **v1.0.2（12-29）** 与 **v1.1.0-elden（Pre-release，12-31）**，仍为 **Android（82.39 GiB）+ macOS（128 GiB）双系统**；升级只写 `macos_esp`+`boot_a`。v1.0.2+ 的 macOS 机内 OTA 只写 ESP（不碰 `boot_a`），但需 ESP 里有 `EFI/DARWIN/scan/`。
+>
 > **2026-12-28 更新**：设备随后升级到 v0.17.0，并重划为 **Android（82.39 GiB userdata）+ macOS（128 GiB）双系统**。双系统的构建、刷机与注意点以 [DUAL-BOOT.md](DUAL-BOOT.md) 与根目录 README 为准；本页第 4/5 节中“纯 macOS / 单系统”的描述是 v0.15 当时状态。
 
 ## 1. 型号、版本与范围
@@ -52,6 +54,8 @@
 - **不要接受 Android 系统 OTA**（ColorOS/ZUXOS 更新）：会写 A 槽 `super`、后续更新还可能改写 `boot_a`，Android 菜单会坏或消失；不要升级到 ColorOS 17（可能进不了 fastboot）。
 - **macOS 侧 OTA 安全**（`elden-ota` 只改 ESP 的 `BOOT.BIN`/`BOOT.PREV.BIN`，不碰 `boot_a`、不动 `unixnu.toml`）；但不要用单系统 `flash_esp.sh` 整盘覆盖 ESP，也不要写单系统 `boot_a`。
 - **首次进 Android 前**需在 Android Recovery 做一次 `Format data / Wipe userdata`（`userdata` 尺寸变了，FBE 尾元数据要重新对齐）。
+- **v1.1.0 是 Pre-release**：内核/预构建已装并进桌面，但上游声明未完成全量真机回归；EldenCenter、图形机内 OTA 等新特性未在本机逐项验证。
+- **v1.0.2+ 的 macOS 机内 OTA**（`elden-self-update`/`elden-ota apply`）只写 ESP 的 `BOOT.BIN`/`BOOT.PREV.BIN`（`apply-uefi` 只写 UniXNU/touch/BOOTAA64），不碰 `boot_a`/`unixnu.toml`，并有 data-seed 校验；需 ESP 的 `EFI/DARWIN/scan/` 锚点（已放入）。
 - 双系统下 **Android 首次启动、菜单选 Android、`boot-switch` 切换、6K 外接/自动旋转复测** 尚未实测；macOS 默认进桌面已验证（`ERHAI-STATE settled`）。
 - 启动后约 4–5 分钟 USB 调试口断开是 macOS s2idle 的正常行为，不是复位。
 

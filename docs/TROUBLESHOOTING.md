@@ -187,3 +187,28 @@ erhai-boot-guard: armed ... health at 300 s: the exec of WindowServer, else a PS
 - 多系统改过 macOS 分区尺寸后，**`BOOT.BIN`（seed）、store、`disk.img` 三者尺寸必须同源**；`verify_release.py` 不检查 seed 与目标分区是否匹配，这一步只能靠按顺序重跑组装器或串口日志发现。
 - 旧/新 `BOOT.BIN` 不能混用：旧 `7c658f88…`（214406 MiB seed），新 `ebb675e6…`（131067 MiB seed）。
 - 详细的构建与刷机步骤见 [DUAL-BOOT.md](DUAL-BOOT.md)。
+
+
+---
+
+## 11. 升级到 v1.0.2 / v1.1.0 过程中又踩到的坑（2026-12-29 / 12-31）
+
+**① 旧 `root-inventory.json` 被清理，组装器报 `FileNotFoundError: … root-inventory.json`**
+- 临时工作目录（`work-v017`）被清掉后，重新组装 `BOOT.BIN` 找不到清单。后来改用 **当前 ESP 里的 `EFI/DARWIN/scan/root-inventory.json`**（v1.0.2 包已含这三个锚点）作为 `--existing-root-inventory`，并加 `--trust-external-root-inventory`（因为 `--existing-disk` 的 stat 和旧清单不一致）。v1.1.0 升级就是这么做成的。
+
+**② 旧 `scan/` 缺失：机内 OTA 不能用**
+- v1.0.2 的 `elden-self-update` 要从 `macos_esp:/EFI/DARWIN/scan/` 读 `disk.json`、`root-inventory.json`、`apple.trustcache`；我们手工搭的 ESP 之前没有。**做法**：把当前 131067 MiB 组装的 `volumes/disk.json`、`root-inventory.json`、`apple.trustcache` 用 `mcopy` 放进 ESP 的 `EFI/DARWIN/scan/`（`disk.json` 的 `size_mib` 必须是 `131067`，旧的 `214406` 不行）。
+
+**③ `--require-user-payloads` 下 `doctor` 对“只写 ESP+boot_a”的升级包报 2 个错误**
+- 因为 bundle 故意**没有** `disk.sparse`/`disk-header.sparse`（本轮不写 store）。不带 `--require-user-payloads` 时 `doctor` 为 `passed`，仅提示缺 store sparse。完整安装才需要带这个参数并放 store sparse。
+
+**④ 直连 GitHub 下载极慢/中断**
+- v1.1.0 的 kernel 包 8 MB 直连下了十几分钟只到 2 MB，git clone 也 `fetch-pack: unexpected disconnect`。后来改用国内镜像前缀（如 `gh-proxy.com` + GitHub release/codeload URL）几分钟下完；**下完仍照 `PREBUILT-SHA256SUMS` 校验**（全部 OK）。
+
+**⑤ Stage 0 `boot_a` 随版本变**
+- v1.0.2 的 `boot-elden-multiboot-signed.img` 与 v0.17 双系统相同（`d9cdec7e…`）；但 **v1.1.0 的 Stage 0 变了（`8a5c6d38…`）**，所以 v1.1.0 升级要 ESP + `boot_a` 一起写；回滚到 v1.0.2 时也要一起写回。
+
+**⑥ v1.1.0 新内核/预构建验证**
+- 用 `--existing-disk shrink-131067/disk.img --disk-size-mib 131067` 重新组装，`BOOT.BIN` 140,638,620 B（`217a716c…`，seed 137,433,710,592）；`UniXNU.efi` 359,936 B、`touch.bin` 253,952 B；`verify_release` PASS。
+- 启动：`onepluspad-2pro-macos-1.1.0/xnu-12377.121.6`、`Data store state 2 (resumed)`、`seed 92b8e8a4 = store seed`、`exec of WindowServer at 42 s`、`ERHAI-STATE settled`；写入 1.1 GiB/30.1 秒/exit=0。
+- 详细步骤见 [UPGRADE-v1.1.md](UPGRADE-v1.1.md)。

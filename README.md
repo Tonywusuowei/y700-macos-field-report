@@ -1,23 +1,23 @@
-# Lenovo Legion Y700 Gen 4（TB322FC）原生 macOS + Android 双系统实机复盘
+# Lenovo Legion Y700 Gen 4（TB322FC）原生 macOS + Android 双系统实机复盘（v0.15 → v0.17 → v1.1）
 
-> **ZUXOS 1.5.10.063（Android 16）→ macOS 27.3（v0.15.0 → v0.17.0）→ Android + macOS 双系统** 的实机记录：方法、构建流程、刷机命令、踩到的坑、修复与验证。
+> **ZUXOS 1.5.10.063（Android 16）→ macOS 27.3（v0.15.0 → v0.17.0 → v1.0.2 → v1.1.0）→ Android + macOS 双系统** 的实机记录：方法、构建流程、刷机命令、踩到的坑、修复与验证。
 >
 > **本项目只包含方法文档、我们自己的脚本/补丁、脱敏截图，不包含任何 Apple / Lenovo / Qualcomm 专有二进制，也不包含私钥、序列号、设备镜像或固件。**
 
-## 当前状态（2026-12-28）
+## 当前状态（2026-12-31）
 
 | 项目 | 当前值 |
 | --- | --- |
 | 机型 | Lenovo Legion Y700 Gen 4，**TB322FC / `elden`，12 GB + 256 GB** |
 | 起始系统 | **ZUXOS 1.5.10.063**（Android 16，`BQ2A.250610` / `ST_260111`），bootloader **锁定 / green** |
 | 当前形态 | **Android（ZUXOS）+ macOS 27.3 双系统**，UniXNU 菜单选择；macOS 已进桌面 |
-| macOS 版本 | **v0.17.0**（内核 `onepluspad-2pro-macos-0.17.0/xnu-12377.121.6`；profile `gpu_touch_wifi_usb_v017_dpuflip`；工具包 `v0.17.0-elden-toolkit5.5`，但多系统 XML 校验要用主仓库 `97c4a50` 的新版 `verify_release.py`） |
+| macOS 版本 | **v1.1.0-elden（Pre-release）**（内核 `onepluspad-2pro-macos-1.1.0/xnu-12377.121.6`；上游 `7e6ee045`/`1.1.0` + `patches/v1.1.0-elden`；profile `gpu_touch_wifi_usb_v017_dpuflip`）。此前依次用过 v0.17.0 → v1.0.2（12-29）→ v1.1.0（12-31） |
 | 磁盘布局 | `sda16 userdata` **82.39 GiB** · `sda17 macos_esp` 1 GiB · `sda18 macos_nvram` 8 MiB · `sda19 macos` **128.00 GiB**（`macos_disk_size_mib=131067`） |
 | 多系统启动 | LUN4 `boot_a` = Stage 0（内嵌原厂 `.063` Android GKI 内核）+ UEFI→macOS；AVB rollback index `1738713600` |
 | 启动菜单 | `unixnu.toml`：`default = "macos"`、`timeout = 5`；条目 macOS / Android / Restart / Power off / Fastboot |
 | 全流程写入范围 | `sda1..sda15` **从未写入**；`super`（Android 系统）未写；重划 GPT 主/备表 + 新 ESP/NVRAM/macOS store/Stage0 `boot_a` 是同一次 9008 会话写入 |
-| 已实测 | UniXNU 菜单加载（`Menu installed macos android (0x6)`）；5 秒默认进 macOS；`Data store state 2 (resumed)`、`seed 92b8e8a4 = store seed`；`exec of WindowServer at 43 s`；**`ERHAI-STATE settled`**（`WindowServer=1 loginwindow=1 Dock=1 Finder=1 console_user=501`） |
-| 尚未实测 | **Android 首次启动**（需先在 Recovery 做 `Format data / Wipe userdata`）；菜单选 Android 的来回切换；双系统下的 6K 外接、自动旋转复测 |
+| 已实测 | 双系统首次：菜单加载、5 秒进 macOS、`Data store state 2 (resumed)`、`ERHAI-STATE settled`；**v1.0.2（12-29）与 v1.1.0（12-31）两次 9008 升级**：只写 `macos_esp`+`boot_a`（1.1 GiB / 30 秒 / exit=0），启动均见 `onepluspad-2pro-macos-1.0.0` / `-1.1.0` 内核、`exec of WindowServer at 42 s`、**`ERHAI-STATE settled`**；两次升级间 Android 分区未动 |
+| 尚未实测 | **Android 首次启动**（需先在 Recovery 做 `Format data / Wipe userdata`）；菜单选 Android / `boot-switch` 的来回切换；双系统下的 6K 外接、自动旋转复测；v1.1.0 的 EldenCenter / 图形机内 OTA 未在本机验证 |
 
 > **免责声明**：这是一次特定机型 / 版本 / 布局的实机记录，不是万能刷机教程。刷机会变砖、丢数据；照着做前请自行完整备份并核对每个分区坐标。作者不对任何设备损坏负责。
 
@@ -93,6 +93,8 @@ rootvnode is not set
 | 首次 v0.15 安装（2026-12-27） | `ea62a2d` | `c5dee36`（v0.15.0） + `patches/v0.15.0-elden` | `v0.15.0-elden-toolkit4.5` |
 | 升级 v0.17.0（2026-12-28） | `97c4a50`（main） | `8ba1bac`（v0.17.0） + `patches/v0.17.0-elden` | `v0.17.0-elden-toolkit5.5`（`0cf106a`） |
 | 双系统（2026-12-28） | `97c4a50`（main） | `8ba1bac` + `patches/v0.17.0-elden` | 组装器同上；**校验用主仓库 `97c4a50` 的 `verify_release.py`**（工具包 5.5 自带旧版会误报多系统 XML） |
+| 升级 v1.0.2（2026-12-29） | `v1.0.2-elden`（`1e3cf70`） | `v1.0.0`（`4c19514`）+ `patches/v1.0.0-elden`（沿用） | 官方 v1.0.2 预构建；9008 只写 ESP+`boot_a` |
+| 升级 v1.1.0（2026-12-31） | `v1.1.0-elden`（`4446a9a8`） | **`7e6ee045c7da`（1.1.0）** + `patches/v1.1.0-elden` | 官方 v1.1.0 预构建；9008 只写 ESP+`boot_a`（新 Stage 0） |
 
 > 仓库更新很快。这里把“当时用的确切提交”写下来方便复现；复现前请重新核对最新 README / Issue / Release。
 
@@ -117,7 +119,14 @@ rootvnode is not set
 - `gpt0_multiboot_backup.bin` 20 KiB — `51827f06ea7de274d35b48c6f36a1d2b4dbab7c72236a08bf56db0032ccc7bcc`
 - `macos_nvram.img` 8 MiB — `2daeb1f36095b44b318410b3f4e8b5d989dcc7bb023d1426c492dab0a3053e74`
 
-> 旧单系统与双系统的 `BOOT.BIN` **不能混用**：前者 seed=224,820,985,856 B，后者 seed=137,433,710,592 B。
+**双系统增量升级（131067 MiB 盘，2026-12-29 / 12-31）**
+
+| 版本 | `BOOT.BIN` | `esp.fat` | `boot-elden-multiboot-signed.img`（`boot_a`） |
+| --- | --- | --- | --- |
+| v1.0.2 | 139,614,644 B — `2100782bb973baf41ef708dee41a13db55491b20e27df4401660c726d393a973` | `38d590b9ae25636bd6981e12f089cd9984c4cced746dc26c699fc1ff6ae36adb`（含 `scan/`） | `d9cdec7e…`（与 v0.17 双系统相同） |
+| v1.1.0（Pre-release） | 140,638,620 B — `217a716c659e256e0430a06c3e30cbbe09e9e0c9da8dd349128547935ede6544` | 1 GiB — `24df78a69f08c88f7d5b520a8022954760b3f2189bb2f1089da2af7e03c35225` | 96 MiB — `8a5c6d383f8a99f793b8c97c14eb2f094c3e936128e0fae008a7e1fe61b36bee` |
+
+> 三份 `BOOT.BIN` **不能混用**：单系统 v0.17 seed=224,820,985,856 B；双系统 v0.17/v1.0.2/v1.1.0 seed=137,433,710,592 B（131067 MiB）。旧 `BOOT.BIN` 放到 128 GiB 盘上会 `persistent store refused`。
 
 ## 实机截图
 
@@ -140,16 +149,17 @@ rootvnode is not set
 ## 文档导航
 
 1. **[Android + macOS 双系统：构建、刷机与踩坑](docs/DUAL-BOOT.md)** — **最新 / 本文重点**：128 GiB 布局、缩容、重跑组装器、store/sparse、bundle、门禁、9008 刷机、首次启动失败与修复
-2. [v0.15 → v0.17.0 升级实测](docs/UPGRADE-v0.17.md) — 新工具链组装、只写 ESP、只写 boot_a、读回校验、回滚
-3. [实机实施方法](docs/METHOD.md) — v0.15 从 9008 备份到首次进桌面（含持久 store 与传感器包）
-4. [问题与根因复盘](docs/TROUBLESHOOTING.md) — 每个实际遇到的失败、定位证据和修复方法
-5. [自动旋转与自动亮度：传感器包修复](docs/SENSORS.md) — `erhai-sensors.pack` 的构建、ESP 更新与边界
-6. [脱敏实测证据](docs/EVIDENCE.md) — 启动 / store / 自动旋转 / GPU 的关键日志摘录
-7. [校验命令与脱敏清单](docs/VERIFICATION.md) — 门禁、只读回读和隐私检查
-8. [注意事项与已知限制](docs/NOTES.md) — 禁区、版本限制、外接显示/传感器边界、隐私与许可
-9. [参考项目与来源](docs/REFERENCES.md) — 上游仓库、设计来源与许可
-10. [工具与软件环境清单](docs/TOOLS.md) — macOS / qdl / mtools / Python 版本与最小流程
-11. [实机截图说明](docs/SCREENSHOTS.md)
+2. **[v0.17.0 双系统 → v1.0.2 → v1.1.0：macOS 侧增量升级实测](docs/UPGRADE-v1.1.md)** — **最新**：只写 `macos_esp`+`boot_a`、seed 同源、`EFI/DARWIN/scan/` 锚点、门禁与回滚
+3. [v0.15 → v0.17.0 升级实测](docs/UPGRADE-v0.17.md) — 新工具链组装、只写 ESP、只写 boot_a、读回校验、回滚
+4. [实机实施方法](docs/METHOD.md) — v0.15 从 9008 备份到首次进桌面（含持久 store 与传感器包）
+5. [问题与根因复盘](docs/TROUBLESHOOTING.md) — 每个实际遇到的失败、定位证据和修复方法
+6. [自动旋转与自动亮度：传感器包修复](docs/SENSORS.md) — `erhai-sensors.pack` 的构建、ESP 更新与边界
+7. [脱敏实测证据](docs/EVIDENCE.md) — 启动 / store / 自动旋转 / GPU 的关键日志摘录
+8. [校验命令与脱敏清单](docs/VERIFICATION.md) — 门禁、只读回读和隐私检查
+9. [注意事项与已知限制](docs/NOTES.md) — 禁区、版本限制、外接显示/传感器边界、隐私与许可
+10. [参考项目与来源](docs/REFERENCES.md) — 上游仓库、设计来源与许可
+11. [工具与软件环境清单](docs/TOOLS.md) — macOS / qdl / mtools / Python 版本与最小流程
+12. [实机截图说明](docs/SCREENSHOTS.md)
 
 ## 本复盘的实际路线（速览）
 
@@ -186,6 +196,20 @@ rootvnode is not set
 
 详见 [docs/DUAL-BOOT.md](docs/DUAL-BOOT.md)。
 
+
+### D. 双系统上的 macOS 侧增量升级：v1.0.2 → v1.1.0（2026-12-29 / 12-31）
+
+1. **只更新 macOS，不重划盘**：现有布局 `userdata` 82.39 GiB + `macos` 128 GiB 不动。
+2. 取对应版本的主仓库（v1.0.2 = `1e3cf70`；v1.1.0 = `4446a9a8`）+ **该版本 manifest 指定的上游 commit**（v1.1.0 是 `7e6ee045c7da`）+ 各自 `patches/` + **核心布局配置**（12+256、`.063` 哈希、allowed_targets 用 128 GiB 布局 + `required_rollback_index=1738713600`）。
+3. `elden-assemble-macos.py --existing-disk <131067 MiB disk.img> --existing-root-inventory <ESP 的 scan/root-inventory.json> --trust-external-root-inventory --disk-size-mib 131067` 重新生成 `BOOT.BIN`（seed 必须 137,433,710,592 = 33,553,152 页）；**不能沿用旧版本 BOOT.BIN**。
+4. `elden_multiboot.py stage --preset android-macos --grow-target android --android-gib 64 --boot-bin <新> --touch-fw <本机触控固件> --theme picker`；**把 `EFI/DARWIN/scan/`（disk.json / root-inventory.json / apple.trustcache）放回新 ESP**（机内 OTA 锚点；`disk.json` 的 `size_mib` 必须是 131067）。
+5. 门禁：`verify_release --xml flash_upgrade_esp_boota.xml --custom-gpt --allow-boot-a --boot-a …` → PASS；`doctor`（不带 `--require-user-payloads`）→ passed；`qdl -n` → rc=0。
+6. 9008：**只写 `macos_esp` + `boot_a`**（1.1 GiB / 30 秒 / exit=0）。v1.0.2 的 `boot_a` 与旧双系统相同；v1.1.0 的 `boot_a` 是新 Stage 0（要一起写，保持配套）。
+7. 串口验证：`Data store state 2 (resumed)` + `seed 92b8e8a4 = store seed` + 对应内核版本 `onepluspad-2pro-macos-1.0.0/1.1.0` + `ERHAI-STATE settled`。
+8. 回滚：v1.1.0 → v1.0.2 需同时写回 v1.0.2 的 ESP 和其 `boot_a`（`d9cdec7e…`）；v0.17 双系统的 `boot_a` 也是 `d9cdec7e…`。
+
+详见 [docs/UPGRADE-v1.1.md](docs/UPGRADE-v1.1.md)。
+
 ## 最关键的教训
 
 > **① macOS 分区不是普通 `disk.img`，是持久 store；seed、store、disk 必须同源。**
@@ -200,12 +224,13 @@ rootvnode is not set
 >
 > 不是旋转守护进程或显示驱动。补上本机 vendor_a 配置生成的 `SSCPACK1` pack 后：`accel: first sample x=... y=... z=... m/s^2`、`light: first sample lux=...`，用户确认自动旋转与触摸跟随正常。见 [docs/SENSORS.md](docs/SENSORS.md)。
 
-> **③ 多系统升级要分清哪些写入会破坏启动链。**
+> **③ 多系统升级要分清哪些写入会破坏启动链；v1.0.2+ 的 macOS 机内 OTA 不碰 Android。**
 >
 > - **macOS 侧 OTA**（`elden-ota` / `ota_push.sh`）只改 ESP 的 `EFI/DARWIN/BOOT.BIN` 与 `BOOT.PREV.BIN`，不动 `boot_a`、不动 `unixnu.toml` → 双系统安全。
 > - **整盘重写 ESP**（单系统 `flash_esp.sh` 的 `esp.fat`）会覆盖掉 Android 菜单 → 多系统下不要用；必须 9008 更新时用多系统 `stage` 重新生成的 ESP。
 > - **写单系统 `boot_a`** 会覆盖 Stage 0（内嵌 Android 内核）→ 不要用。
 > - **Android 系统 OTA（ColorOS/ZUXOS 更新）** 会写 A 槽 `super`，后续更新还可能改写 `boot_a` → **双系统下严禁接受**；也不要升级到 ColorOS 17（可能进不了 fastboot）。这是上游 `docs/INSTALL.md` 的明文警告。
+- **v1.0.2+ 的机内 OTA**（`elden-self-update` → `elden-ota apply`）只写 ESP 的 `BOOT.BIN`/`BOOT.PREV.BIN`（`apply-uefi` 只写 `UniXNU.efi`/`BOOTAA64.EFI`/`touch.bin`），**不写 `boot_a`、不改 `unixnu.toml`** → 双系统安全；需要 ESP 里有 `EFI/DARWIN/scan/`（`disk.json`/`root-inventory.json`/`apple.trustcache`）。它还会做 data-seed 校验（`DATA-SEED MISMATCH` 拒绝旧尺寸 seed）。
 
 ## 已验证 / 未验证（诚实边界）
 
@@ -215,11 +240,13 @@ rootvnode is not set
 - v0.17.0 单系统：新内核启动；`ERHAI-STATE settled`；新 sensor pack `ok`（`154 entries, 469228 bytes`）；加速度计有 sample。
 - v0.17.0 单系统升级只改了 `macos_esp` 和 `boot_a`；回读一致、门禁 / AVB 通过。
 - **双系统**：GPT + ESP + NVRAM + store + Stage 0 `boot_a` 一次写入 `exit=0`；菜单加载 macOS+Android；默认进 macOS 桌面（`ERHAI-STATE settled`）；`Data store state 2 (resumed)` 且 `seed = store seed`。
+- **v1.0.2 / v1.1.0 增量升级**：只写 `macos_esp`+`boot_a`（1.1 GiB / 30.1 s / exit=0）；分别启动到 `onepluspad-2pro-macos-1.0.0` / `-1.1.0` 内核并 `ERHAI-STATE settled`；Android 分区未动。
 
 **未验证 / 需注意**
 
 - **Android 首次启动**：尚未实测；`userdata` 尺寸已变，需先在 Recovery 做 `Format data / Wipe userdata`，否则可能卡开机。
 - **UniXNU 菜单选 Android / `boot-switch` 切换**：配置和条目已就位（`Menu installed macos android (0x6)`），切换动作未实测。
+- **v1.1.0 的 EldenCenter、图形机内 OTA、10-bit 压缩显示 / 线性光夜览、旋转自适应音量键**：上游列出的新特性，本机只验证到默认启动进桌面；未逐项实测（v1.1.0 为 Pre-release）。
 - **双系统下的 6K G32P 外接、DSC、1440p144、自动旋转、触控**：未复测（单系统 v0.17 也未测 6K）。
 - 自动亮度：只确认数据源恢复（环境光有采样），**未做遮挡→亮度变化闭环测试**。
 - 其它：系统在线更新不可用、无 Secure Enclave（FileVault / 高级 iCloud 不可用）、x86 应用不可用、睡眠只能用电源键唤醒——详见 [docs/NOTES.md](docs/NOTES.md)。
